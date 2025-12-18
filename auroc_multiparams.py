@@ -111,6 +111,73 @@ def plot_roc_curve(y_true, y_score, test_cohort, save_path=None):
         print(f"ROC curve saved to {save_path}")
     plt.close()
 
+
+
+def plot_roc_multicurve(y_true, y_score, test_cohort: str, modality: str, save_path=None):
+    """Plot ROC curve with confidence intervals
+    
+    modality: str
+        either "flair" or "t1w"
+    
+    """
+
+
+    plt.figure(figsize=(6, 6))
+    for col in cols:
+        csv_file = f'../../data/mspaths2/{modality}/test/{col}.csv'
+        dataset = dataloader.BrainDataset(
+            csv_file=csv_file,
+            root_dir=cfg.TENSOR_DIR_TEST,
+            column_name=col,
+            num_rows=None,
+            num_classes=cfg.N_CLASSES,
+            task='classification'
+        )
+
+        print("\nRunning inference...")
+        with torch.no_grad():
+            for eid, images, labels in tqdm(test_loader, desc="Testing"):
+                test_eids.extend(eid)
+                images = images.to(device)
+                labels = labels.float().to(device)
+                binary_labels = labels[:, 1]
+                test_labels.extend(binary_labels.tolist())
+                
+                outputs = model(images)
+                probs = F.softmax(outputs, dim=1)
+                binary_outputs = probs[:, 1]
+                test_outputs_binary.extend(binary_outputs.tolist())    
+    
+
+
+
+
+    fpr, tpr, _ = roc_curve(y_true, y_score)
+    roc_auc = auc(fpr, tpr)
+    roc_mean, roc_lower, roc_upper = bootstrap_auc(y_true, y_score, curve="roc")
+    
+    plt.plot(fpr, tpr, lw=2,
+             label=f"ROC (AUC = {roc_auc:.2f} [{roc_lower:.2f}–{roc_upper:.2f}])")
+    plt.plot([0, 1], [0, 1], lw=1, ls="--", color="gray")
+    
+    plt.xlim([0.0, 1.0])
+    plt.ylim([0.0, 1.05])
+    plt.xlabel("False Positive Rate", fontsize=14)
+    plt.ylabel("True Positive Rate", fontsize=14)
+    plt.title(f"ROC Curve — {cfg.TRAINING_MODE} on {test_cohort}", fontsize=14)
+    plt.legend(loc="lower right", frameon=False, fontsize=12)
+    plt.xticks(fontsize=12)
+    plt.yticks(fontsize=12)
+    plt.tight_layout()
+    
+    if save_path:
+        os.makedirs(os.path.dirname(save_path), exist_ok=True)
+        plt.savefig(save_path, dpi=300, bbox_inches='tight')
+        print(f"ROC curve saved to {save_path}")
+    plt.close()
+
+
+
 def plot_prc_curve(y_true, y_score, test_cohort, save_path=None):
     """Plot Precision-Recall curve with confidence intervals"""
     precision, recall, _ = precision_recall_curve(y_true, y_score)
@@ -139,6 +206,8 @@ def plot_prc_curve(y_true, y_score, test_cohort, save_path=None):
         plt.savefig(save_path, dpi=300, bbox_inches='tight')
         print(f"PRC curve saved to {save_path}")        
     plt.close()
+
+
 #%%
 def plot_confusion_matrix(y_true, y_score, threshold='youden', save_path=None):
     """Plot confusion matrix at specified threshold"""
@@ -490,7 +559,7 @@ def test(model_path, output_dir, log_dir):
     
     # Plot ROC curve
     roc_path = os.path.join(roc_dir, f'{cfg.EXPERIMENT_NAME}.png')
-    plot_roc_curve(y_true, y_score, cfg.TEST_COHORT, save_path=roc_path)
+    add_roc_curve(y_true, y_score, cfg.TEST_COHORT, save_path=roc_path)
     
     # Plot PRC curve
     prc_path = os.path.join(prc_dir, f'{cfg.EXPERIMENT_NAME}.png')
